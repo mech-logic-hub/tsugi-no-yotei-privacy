@@ -1,0 +1,49 @@
+name: Enable GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+
+jobs:
+  enable:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish from the main branch root
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner
+            const repo = context.repo.repo
+            const source = { branch: "main", path: "/" }
+            let site
+            try {
+              site = (await github.rest.repos.getPages({ owner, repo })).data
+              core.info(`existing build_type=${site.build_type} source=${JSON.stringify(site.source)} url=${site.html_url}`)
+            } catch (error) {
+              if (error.status !== 404) throw error
+            }
+            if (!site) {
+              site = (await github.rest.repos.createPagesSite({
+                owner,
+                repo,
+                build_type: "legacy",
+                source
+              })).data
+              core.info(`created ${site.html_url}`)
+            } else if (!(site.build_type === "legacy" && site.source && site.source.branch === "main" && site.source.path === "/")) {
+              site = (await github.rest.repos.updateInformationAboutPagesSite({
+                owner,
+                repo,
+                build_type: "legacy",
+                source
+              })).data
+              core.info(`updated ${site.html_url}`)
+            }
+            const build = (await github.rest.repos.requestPagesBuild({ owner, repo })).data
+            core.info(`build status=${build.status}`)
